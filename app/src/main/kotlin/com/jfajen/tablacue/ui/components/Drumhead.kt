@@ -4,7 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +41,7 @@ import kotlin.math.pow
  * @param beatStartTimeMs Time when the current beat started (from System.currentTimeMillis)
  * @param cycleLength Number of beats in the tala cycle (e.g., 16 for Teental)
  * @param onSam Called when Sam (beat one) is reached
+ * @param onBeat Called on every beat (for metronome click)
  */
 @Composable
 fun Drumhead(
@@ -47,6 +50,7 @@ fun Drumhead(
     beatStartTimeMs: Long,
     cycleLength: Int = 16,
     onSam: () -> Unit = {},
+    onBeat: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Beat period in milliseconds
@@ -57,6 +61,9 @@ fun Drumhead(
 
     // Track which beat we're on to detect Sam
     var lastBeatNumber by remember { mutableIntStateOf(-1) }
+
+    // Current matra for display (1-indexed position within cycle)
+    var displayMatra by remember { mutableIntStateOf(1) }
 
     // Only animate when actually running (isRunning AND valid start time)
     val shouldAnimate = isRunning && beatStartTimeMs > 0
@@ -74,6 +81,9 @@ fun Drumhead(
                     // Detect beat change and check for Sam
                     if (currentBeat != lastBeatNumber) {
                         lastBeatNumber = currentBeat
+                        // Update display matra (1-indexed)
+                        displayMatra = (currentBeat % cycleLength) + 1
+                        onBeat()
                         // Sam occurs when beat number is a multiple of cycle length
                         // (including beat 0, which is the first Sam)
                         if (currentBeat % cycleLength == 0) {
@@ -85,6 +95,7 @@ fun Drumhead(
         } else {
             phase = 0f
             lastBeatNumber = -1
+            displayMatra = 1
         }
     }
 
@@ -153,12 +164,12 @@ fun Drumhead(
             )
         }
 
-        // BPM number overlay
+        // BPM and matra overlay
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxSize()
         ) {
-            androidx.compose.foundation.layout.Column(
+            Column(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -174,6 +185,15 @@ fun Drumhead(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 4.sp
+                )
+                // Matra display (always visible)
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "$displayMatra / $cycleLength",
+                    color = SkinDim.copy(alpha = 0.7f),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.sp
                 )
             }
         }

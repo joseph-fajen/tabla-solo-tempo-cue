@@ -1,5 +1,6 @@
 package com.jfajen.tablacue.ui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -7,15 +8,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -23,7 +27,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.platform.LocalContext
 import com.jfajen.tablacue.core.model.Tempo
+import com.jfajen.tablacue.audio.ClickPlayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,9 +39,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jfajen.tablacue.ui.components.ArcStrip
 import com.jfajen.tablacue.ui.components.Drumhead
+import com.jfajen.tablacue.ui.components.KeepScreenOn
 import com.jfajen.tablacue.ui.components.SamIndicator
 import com.jfajen.tablacue.ui.theme.Background
 import com.jfajen.tablacue.ui.theme.Line
+import com.jfajen.tablacue.ui.theme.Saffron
 import com.jfajen.tablacue.ui.theme.SaffronSoft
 import com.jfajen.tablacue.ui.theme.SkinDim
 
@@ -47,6 +55,9 @@ import com.jfajen.tablacue.ui.theme.SkinDim
  *
  * State is lifted to parent for sharing with EditScreen.
  */
+private const val PREFS_NAME = "tablacue_prefs"
+private const val KEY_CLICK_ENABLED = "click_enabled"
+
 @Composable
 fun PerformanceScreen(
     tempos: SnapshotStateList<Tempo>,
@@ -54,10 +65,28 @@ fun PerformanceScreen(
     onTempoChanged: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+
     var activeIndex by remember { mutableIntStateOf(0) }
     var isRunning by remember { mutableStateOf(false) }
     var showHint by remember { mutableStateOf(true) }
     var beatStartTimeMs by remember { mutableLongStateOf(0L) }
+
+    // Click toggle state (persisted)
+    var clickEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_CLICK_ENABLED, false)) }
+
+    // ClickPlayer lifecycle
+    val clickPlayer = remember { ClickPlayer() }
+    DisposableEffect(Unit) {
+        clickPlayer.init()
+        onDispose { clickPlayer.release() }
+    }
+
+    // Keep screen on while running
+    if (isRunning) {
+        KeepScreenOn()
+    }
 
     // Tala cycle state
     val cyclePresets = listOf(16, 7, 10, 12, 6, 14)
@@ -115,6 +144,19 @@ fun PerformanceScreen(
         samTriggerTimeMs = 0L
     }
 
+    // Click toggle handler
+    fun onClickToggle() {
+        clickEnabled = !clickEnabled
+        prefs.edit().putBoolean(KEY_CLICK_ENABLED, clickEnabled).apply()
+    }
+
+    // Beat handler: play click if enabled
+    fun onBeat() {
+        if (clickEnabled) {
+            clickPlayer.playClick()
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -126,7 +168,9 @@ fun PerformanceScreen(
             onResetClick = { onReset() },
             showReset = isRunning,
             cycleLength = cycleLength,
-            onCycleClick = { onCycleClick() }
+            onCycleClick = { onCycleClick() },
+            clickEnabled = clickEnabled,
+            onClickToggle = { onClickToggle() }
         )
 
         // Stage: the tap surface (filters out scroll events)
@@ -194,6 +238,7 @@ fun PerformanceScreen(
                     beatStartTimeMs = beatStartTimeMs,
                     cycleLength = cycleLength,
                     onSam = { samTriggerTimeMs = System.currentTimeMillis() },
+                    onBeat = { onBeat() },
                     modifier = Modifier.widthIn(max = 280.dp)
                 )
             }
@@ -237,7 +282,9 @@ private fun TopBar(
     onResetClick: () -> Unit,
     showReset: Boolean,
     cycleLength: Int,
-    onCycleClick: () -> Unit
+    onCycleClick: () -> Unit,
+    clickEnabled: Boolean,
+    onClickToggle: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -262,22 +309,46 @@ private fun TopBar(
             )
         }
 
-        // Cycle selector - always center
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Line.copy(alpha = 0.3f))
-                .clickable(onClick = onCycleClick)
-                .padding(horizontal = 16.dp, vertical = 9.dp)
+        // Center controls: cycle selector + click toggle
+        Row(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalArrangement = Arrangement.Center
         ) {
-            Text(
-                text = "$cycleLength",
-                color = SaffronSoft,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
+            // Cycle selector
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Line.copy(alpha = 0.3f))
+                    .clickable(onClick = onCycleClick)
+                    .padding(horizontal = 16.dp, vertical = 9.dp)
+            ) {
+                Text(
+                    text = "$cycleLength",
+                    color = SaffronSoft,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            // Click toggle
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (clickEnabled) Saffron.copy(alpha = 0.3f) else Line.copy(alpha = 0.3f))
+                    .clickable(onClick = onClickToggle)
+                    .padding(horizontal = 16.dp, vertical = 9.dp)
+            ) {
+                Text(
+                    text = "CLICK",
+                    color = if (clickEnabled) Saffron else SkinDim,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 2.sp
+                )
+            }
         }
 
         // Reset button - always right (only visible when running)
