@@ -2,7 +2,7 @@ package com.jfajen.tablacue.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +23,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
+import com.jfajen.tablacue.core.model.Tempo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jfajen.tablacue.core.model.Solo
+import com.jfajen.tablacue.ui.components.ArcStrip
 import com.jfajen.tablacue.ui.components.Drumhead
 import com.jfajen.tablacue.ui.components.SamIndicator
 import com.jfajen.tablacue.ui.theme.Background
@@ -54,12 +57,15 @@ fun PerformanceScreen(
     var showHint by remember { mutableStateOf(true) }
     var beatStartTimeMs by remember { mutableLongStateOf(0L) }
 
+    // Mutable tempos for live adjustment
+    val tempos = remember { solo.tempos.toMutableStateList() }
+
     // Tala cycle state
     val cyclePresets = listOf(16, 7, 10, 12, 6, 14)
     var cycleLength by remember { mutableIntStateOf(16) }  // Default: Teental
     var samTriggerTimeMs by remember { mutableLongStateOf(0L) }
 
-    val currentTempo = solo.tempos[activeIndex]
+    val currentTempo = tempos[activeIndex]
 
     // Cycle through presets when tapping the cycle selector
     fun onCycleClick() {
@@ -76,7 +82,22 @@ fun PerformanceScreen(
             isRunning = true
             showHint = false
         } else {
-            activeIndex = (activeIndex + 1) % solo.tempos.size
+            activeIndex = (activeIndex + 1) % tempos.size
+        }
+    }
+
+    // Tempo adjustment handlers (±1 BPM, respecting bounds)
+    fun onSlower() {
+        val current = tempos[activeIndex]
+        if (current.bpm > Tempo.BPM_RANGE.first) {
+            tempos[activeIndex] = current.copy(bpm = current.bpm - 1)
+        }
+    }
+
+    fun onFaster() {
+        val current = tempos[activeIndex]
+        if (current.bpm < Tempo.BPM_RANGE.last) {
+            tempos[activeIndex] = current.copy(bpm = current.bpm + 1)
         }
     }
 
@@ -103,14 +124,42 @@ fun PerformanceScreen(
             onCycleClick = { onCycleClick() }
         )
 
-        // Stage: the tap surface (using pointerInput for precise tap detection)
+        // Stage: the tap surface (filters out scroll events)
+        // Note: ArcStrip is OUTSIDE this Box so its buttons don't trigger tempo advance
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { onTap() }
-                    )
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            // Only respond to Press events, ignore Scroll
+                            if (event.type == PointerEventType.Press) {
+                                // Track initial position
+                                val downPosition = event.changes.first().position
+                                // Wait for release
+                                var released = false
+                                while (!released) {
+                                    val upEvent = awaitPointerEvent()
+                                    if (upEvent.type == PointerEventType.Scroll) {
+                                        // Scroll detected - cancel this gesture
+                                        break
+                                    }
+                                    if (upEvent.type == PointerEventType.Release) {
+                                        val upPosition = upEvent.changes.first().position
+                                        // Check if pointer stayed relatively still (< 20px movement)
+                                        val dx = kotlin.math.abs(upPosition.x - downPosition.x)
+                                        val dy = kotlin.math.abs(upPosition.y - downPosition.y)
+                                        if (dx < 20f && dy < 20f) {
+                                            onTap()
+                                        }
+                                        released = true
+                                    }
+                                }
+                            }
+                        }
+                    }
                 },
             contentAlignment = Alignment.Center
         ) {
@@ -142,14 +191,9 @@ fun PerformanceScreen(
                     onSam = { samTriggerTimeMs = System.currentTimeMillis() },
                     modifier = Modifier.widthIn(max = 280.dp)
                 )
-
-                Spacer(modifier = Modifier.height(48.dp))
-
-                // Placeholder for arc strip (Phase 2)
-                // ArcStrip(tempos = solo.tempos, activeIndex = activeIndex)
             }
 
-            // Hint at bottom
+            // Hint at bottom of tap area
             if (showHint) {
                 Box(
                     modifier = Modifier
@@ -170,6 +214,15 @@ fun PerformanceScreen(
             // Sam indicator (edge glow on beat one)
             SamIndicator(samTriggerTimeMs = samTriggerTimeMs)
         }
+
+        // Arc strip: OUTSIDE tap surface so buttons work independently
+        ArcStrip(
+            tempos = tempos,
+            activeIndex = activeIndex,
+            onSlower = { onSlower() },
+            onFaster = { onFaster() },
+            modifier = Modifier.padding(bottom = 24.dp)
+        )
     }
 }
 
