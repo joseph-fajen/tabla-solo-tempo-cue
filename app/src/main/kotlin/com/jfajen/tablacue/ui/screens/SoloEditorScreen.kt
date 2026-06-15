@@ -35,6 +35,8 @@ fun SoloEditorScreen(
     var soloName by remember { mutableStateOf("") }
     var tempos by remember { mutableStateOf<List<Tempo>>(emptyList()) }
     var showAddTempoDialog by remember { mutableStateOf(false) }
+    var showError by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf("") }
 
     // Load solo for edit
     LaunchedEffect(soloId) {
@@ -50,14 +52,42 @@ fun SoloEditorScreen(
     }
 
     fun saveSolo() {
-        if (soloName.isNotBlank()) {
-            val solo = Solo(
-                id = soloId ?: "",
-                name = soloName,
-                tempos = tempos
-            )
-            viewModel.saveSolo(solo)
-            onBack()
+        when {
+            soloName.isBlank() -> {
+                errorMessage = "Please enter a solo name"
+                showError = true
+            }
+            tempos.isEmpty() -> {
+                errorMessage = "Please add at least one tempo"
+                showError = true
+            }
+            else -> {
+                val solo = if (soloId != null) {
+                    // Editing existing solo - preserve ID
+                    Solo(
+                        id = soloId,
+                        name = soloName,
+                        tempos = tempos
+                    )
+                } else {
+                    // Creating new solo - let Solo generate UUID
+                    Solo(
+                        name = soloName,
+                        tempos = tempos
+                    )
+                }
+                viewModel.saveSolo(solo)
+                onBack()
+            }
+        }
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(showError) {
+        if (showError) {
+            snackbarHostState.showSnackbar(errorMessage)
+            showError = false
         }
     }
 
@@ -83,7 +113,8 @@ fun SoloEditorScreen(
                     Icon(Icons.Default.Add, contentDescription = "Add Tempo")
                 }
             }
-        }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -92,28 +123,47 @@ fun SoloEditorScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Solo name input
+            // Solo name input - always visible at top
             OutlinedTextField(
                 value = soloName,
                 onValueChange = { soloName = it },
                 label = { Text("Solo Name") },
-                modifier = Modifier.fillMaxWidth()
+                placeholder = { Text("Enter a name for this solo") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
             )
 
-            // Tempos list
+            // Tempos section header
             Text(
                 "Tempos (${tempos.size}/${Solo.MAX_TEMPOS})",
                 style = MaterialTheme.typography.titleMedium
             )
 
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                itemsIndexed(tempos) { index, tempo ->
-                    TempoListItem(
-                        tempo = tempo,
-                        onDelete = { tempos = tempos.filterIndexed { i, _ -> i != index } }
+            // Tempos list - takes remaining space
+            if (tempos.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "No tempos yet. Tap + to add one.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(tempos) { index, tempo ->
+                        TempoListItem(
+                            tempo = tempo,
+                            onDelete = { tempos = tempos.filterIndexed { i, _ -> i != index } }
+                        )
+                    }
                 }
             }
         }
@@ -170,41 +220,72 @@ private fun AddTempoDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Tempo") },
+        title = { Text("Add Tempo", style = MaterialTheme.typography.headlineSmall) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // BPM input
-                Text("BPM: $bpm")
-                Slider(
-                    value = bpm.toFloat(),
-                    onValueChange = { bpm = it.toInt() },
-                    valueRange = 30f..300f,
-                    steps = 270
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                // BPM control with +/- buttons
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("BPM", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        // Minus button
+                        FilledTonalButton(
+                            onClick = { if (bpm > 30) bpm -= 1 },
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            Text("−", style = MaterialTheme.typography.headlineMedium)
+                        }
 
-                // Label presets
-                Text("Label:")
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Tempo.DEFAULT_LABELS.forEach { defaultLabel ->
-                        FilterChip(
-                            selected = label == defaultLabel,
-                            onClick = { label = defaultLabel },
-                            label = { Text(defaultLabel) }
+                        // BPM display
+                        Text(
+                            text = "$bpm",
+                            style = MaterialTheme.typography.displaySmall,
+                            modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
+
+                        // Plus button
+                        FilledTonalButton(
+                            onClick = { if (bpm < 300) bpm += 1 },
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            Text("+", style = MaterialTheme.typography.headlineMedium)
+                        }
                     }
                 }
 
-                // Custom label input
-                OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    label = { Text("Custom Label") },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                // Label presets
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Label", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Tempo.DEFAULT_LABELS.forEach { defaultLabel ->
+                            FilterChip(
+                                selected = label == defaultLabel,
+                                onClick = { label = defaultLabel },
+                                label = { Text(defaultLabel) }
+                            )
+                        }
+                    }
+
+                    // Custom label input
+                    OutlinedTextField(
+                        value = label,
+                        onValueChange = { label = it },
+                        label = { Text("Custom") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     if (label.isNotBlank()) {
                         onAdd(Tempo(bpm, label))
@@ -215,7 +296,7 @@ private fun AddTempoDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            OutlinedButton(onClick = onDismiss) {
                 Text("Cancel")
             }
         }

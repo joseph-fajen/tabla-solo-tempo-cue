@@ -19,12 +19,10 @@ data class Tempo(
         val BPM_RANGE = 30..300
 
         val DEFAULT_LABELS = listOf(
-            "Intro",
-            "Build",
-            "Peak",
-            "Climax",
-            "Resolution",
-            "Outro"
+            "Peshkar",
+            "Kaida",
+            "Rela",
+            "Gat"
         )
     }
 }

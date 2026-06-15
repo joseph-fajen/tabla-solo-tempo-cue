@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Tabla Tempo Cue — prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Spline+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#160F0D;
+    --bg-raise:#1F1614;
+    --line:#3A2A23;
+    --skin:#ECE0CC;
+    --skin-dim:rgba(236,224,204,.34);
+    --saffron:#E79A2B;
+    --saffron-soft:#F4B860;
+    --oxblood:#7A2A22;
+    --syahi:#0C0807;
+    --display:"Spline Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    --serif:"Fraunces",Georgia,"Times New Roman",serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:var(--skin);
+    font-family:var(--display);
+    overflow:hidden;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  #app{height:100dvh;display:flex;flex-direction:column}
+
+  /* ---- top bar (NOT part of the tap-to-advance surface) ---- */
+  .topbar{
+    flex:0 0 auto;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 20px;
+    z-index:3;
+  }
+  .ghost-btn{
+    font-family:var(--display);
+    font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--skin-dim);
+    background:transparent;border:1px solid var(--line);border-radius:999px;
+    padding:9px 16px;cursor:pointer;transition:color .18s,border-color .18s;
+  }
+  .ghost-btn:hover,.ghost-btn:focus-visible{color:var(--skin);border-color:var(--oxblood);outline:none}
+  .click-toggle{display:flex;align-items:center;gap:9px}
+  .click-toggle .lbl{font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--skin-dim)}
+  .switch{
+    width:46px;height:26px;border-radius:999px;border:1px solid var(--line);
+    background:var(--bg-raise);position:relative;cursor:pointer;transition:background .2s,border-color .2s;
+  }
+  .switch .knob{
+    position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;
+    background:var(--skin-dim);transition:transform .2s,background .2s;
+  }
+  .switch[aria-checked="true"]{background:rgba(231,154,43,.18);border-color:var(--saffron)}
+  .switch[aria-checked="true"] .knob{transform:translateX(20px);background:var(--saffron)}
+
+  /* ---- performance stage = the whole tap surface ---- */
+  .stage{
+    flex:1 1 auto;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:clamp(28px,6vh,56px);
+    cursor:pointer;position:relative;padding:8px 20px 0;
+  }
+
+  .active-label{
+    font-family:var(--serif);
+    font-optical-sizing:auto;
+    font-size:clamp(22px,6.5vw,34px);
+    font-weight:500;font-style:italic;
+    letter-spacing:.01em;
+    color:var(--saffron-soft);
+    text-align:center;min-height:1.2em;
+    transition:opacity .25s;
+  }
+
+  /* the drumhead */
+  .head-wrap{
+    position:relative;
+    width:clamp(212px,62vw,288px);
+    aspect-ratio:1;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .head{
+    position:absolute;inset:0;border-radius:50%;
+    background:
+      radial-gradient(circle at 50% 50%, var(--syahi) 0 42%, #251713 58%, #3a261e 84%, #4a3025 100%);
+    box-shadow:inset 0 0 50px rgba(0,0,0,.7), 0 18px 50px rgba(0,0,0,.45);
+  }
+  /* the pulsing rim — the signature element */
+  .ring{
+    position:absolute;inset:0;border-radius:50%;
+    border:3px solid var(--saffron);
+    will-change:transform,opacity;
+    pointer-events:none;
+  }
+  .bpm{
+    position:relative;z-index:2;text-align:center;line-height:1;
+  }
+  .bpm .num{
+    font-family:var(--display);
+    font-weight:600;
+    font-variant-numeric:tabular-nums;
+    font-size:clamp(76px,21vw,108px);
+    color:var(--skin);
+    letter-spacing:-.02em;
+  }
+  .bpm .unit{
+    display:block;margin-top:8px;
+    font-size:12px;font-weight:600;letter-spacing:.34em;text-transform:uppercase;
+    color:var(--skin-dim);
+  }
+
+  /* ---- the arc strip: whole solo at a glance ---- */
+  .arc{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}
+  .arc-row{
+    display:flex;align-items:flex-end;justify-content:center;gap:clamp(14px,5vw,30px);
+    flex-wrap:wrap;max-width:560px;
+  }
+  .arc-item{display:flex;flex-direction:column;align-items:center;gap:3px;opacity:.5;transition:opacity .25s}
+  .arc-item.is-active{opacity:1}
+  .arc-item .a-label{
+    font-family:var(--serif);font-style:italic;font-size:13px;color:var(--skin-dim);
+  }
+  .arc-item.is-active .a-label{color:var(--saffron-soft)}
+  .arc-item .a-bpm{
+    font-variant-numeric:tabular-nums;font-size:17px;font-weight:600;color:var(--skin-dim);
+    padding-bottom:4px;border-bottom:2px solid transparent;
+  }
+  .arc-item.is-active .a-bpm{color:var(--skin);border-bottom-color:var(--saffron)}
+  .arc-caption{
+    display:flex;justify-content:space-between;width:100%;max-width:560px;
+    font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:rgba(236,224,204,.22);
+  }
+
+  .hint{
+    position:absolute;bottom:18px;left:0;right:0;text-align:center;
+    font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:rgba(236,224,204,.3);
+    transition:opacity .5s;pointer-events:none;
+  }
+  .hint.hide{opacity:0}
+
+  /* ---- edit mode ---- */
+  .edit{
+    flex:1 1 auto;overflow-y:auto;padding:8px 20px 28px;
+    display:none;flex-direction:column;gap:14px;max-width:560px;width:100%;margin:0 auto;
+  }
+  .edit h2{
+    font-family:var(--serif);font-style:italic;font-weight:500;font-size:24px;
+    color:var(--skin);margin:4px 0 6px;
+  }
+  .edit .sub{font-size:13px;color:var(--skin-dim);margin-bottom:8px}
+  .erow{
+    display:flex;align-items:center;gap:10px;
+    background:var(--bg-raise);border:1px solid var(--line);border-radius:14px;padding:10px 12px;
+  }
+  .erow input{
+    font-family:var(--display);background:transparent;border:none;color:var(--skin);
+    border-bottom:1px solid var(--line);padding:6px 2px;outline:none;
+  }
+  .erow input:focus{border-bottom-color:var(--saffron)}
+  .erow .e-bpm{width:64px;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-align:center}
+  .erow .e-label{flex:1;font-size:16px;font-family:var(--serif);font-style:italic}
+  .step{display:flex;flex-direction:column;gap:4px}
+  .mini{
+    width:30px;height:24px;border-radius:7px;border:1px solid var(--line);background:transparent;
+    color:var(--skin-dim);cursor:pointer;font-size:14px;line-height:1;
+  }
+  .mini:hover{color:var(--skin);border-color:var(--oxblood)}
+  .ord{display:flex;flex-direction:column;gap:4px}
+  .rm{
+    width:30px;height:52px;border-radius:7px;border:1px solid transparent;background:transparent;
+    color:rgba(122,42,34,.9);cursor:pointer;font-size:18px;
+  }
+  .rm:hover{color:#c2483c;border-color:rgba(122,42,34,.5)}
+  .edit-actions{display:flex;gap:12px;margin-top:6px}
+  .btn{
+    font-family:var(--display);font-size:14px;font-weight:600;letter-spacing:.02em;
+    border-radius:999px;padding:12px 20px;cursor:pointer;border:1px solid var(--line);
+    background:transparent;color:var(--skin);transition:.18s;
+  }
+  .btn:hover{border-color:var(--oxblood)}
+  .btn.primary{background:var(--saffron);color:#1a120a;border-color:var(--saffron);font-weight:700}
+  .btn.primary:hover{background:var(--saffron-soft)}
+  .btn:disabled{opacity:.35;cursor:not-allowed}
+
+  @media (prefers-reduced-motion: reduce){
+    .active-label,.arc-item,.hint{transition:none}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <button class="ghost-btn" id="editBtn">Edit</button>
+    <div class="click-toggle">
+      <span class="lbl">Click</span>
+      <div class="switch" id="clickSwitch" role="switch" aria-checked="false" tabindex="0" aria-label="Audible click"><div class="knob"></div></div>
+    </div>
+  </div>
+
+  <!-- performance stage: tapping anywhere here advances -->
+  <div class="stage" id="stage" tabindex="0" role="button" aria-label="Tap to advance tempo">
+    <div class="active-label" id="activeLabel">Peshkar</div>
+    <div class="head-wrap">
+      <div class="head"></div>
+      <div class="ring" id="ring"></div>
+      <div class="bpm"><span class="num" id="bpmNum">70</span><span class="unit">bpm</span></div>
+    </div>
+    <div class="arc">
+      <div class="arc-row" id="arcRow"></div>
+      <div class="arc-caption"><span>slower</span><span>faster</span></div>
+    </div>
+    <div class="hint" id="hint">Tap anywhere to begin</div>
+  </div>
+
+  <!-- edit mode (separate from performance; taps here never advance) -->
+  <div class="edit" id="edit">
+    <h2>Edit solo</h2>
+    <div class="sub">Up to 6 tempos. Set the BPM, name each section, reorder as needed.</div>
+    <div id="editList"></div>
+    <div class="edit-actions">
+      <button class="btn" id="addBtn">+ Add tempo</button>
+      <button class="btn primary" id="doneBtn">Done</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const MAX = 6;
+  // default arc: a slow→fast tabla solo
+  let tempos = [
+    { bpm: 70,  label: "Peshkar" },
+    { bpm: 85,  label: "Kaida"   },
+    { bpm: 110, label: "Rela"    },
+    { bpm: 170, label: "Tihai"   },
+  ];
+
+  let active = 0;
+  let running = false;       // armed-and-silent until first tap
+  let clickOn = false;
+  let startTime = 0;
+  let lastBeat = -1;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage"), ring = $("ring"), bpmNum = $("bpmNum"),
+        activeLabel = $("activeLabel"), arcRow = $("arcRow"), hint = $("hint"),
+        editEl = $("edit"), editList = $("editList"), clickSwitch = $("clickSwitch");
+
+  // ---------- audio ----------
+  let actx = null;
+  function ensureAudio(){
+    if(!actx){ try{ actx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+    if(actx && actx.state === "suspended") actx.resume();
+  }
+  function playClick(){
+    if(!clickOn || !actx) return;
+    const t = actx.currentTime;
+    const osc = actx.createOscillator(), g = actx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(1500, t);
+    osc.frequency.exponentialRampToValueAtTime(900, t + 0.03);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.001);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+    osc.connect(g).connect(actx.destination);
+    osc.start(t); osc.stop(t + 0.06);
+  }
+
+  // ---------- wake lock (best effort) ----------
+  let wakeLock = null;
+  async function requestWake(){
+    try{ if("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); }catch(e){}
+  }
+
+  // ---------- render ----------
+  function renderArc(){
+    arcRow.innerHTML = "";
+    tempos.forEach((t,i)=>{
+      const item = document.createElement("div");
+      item.className = "arc-item" + (i===active ? " is-active":"");
+      item.innerHTML = `<span class="a-label">${t.label||"—"}</span><span class="a-bpm">${t.bpm}</span>`;
+      arcRow.appendChild(item);
+    });
+  }
+  function renderActive(){
+    const t = tempos[active];
+    bpmNum.textContent = t.bpm;
+    activeLabel.textContent = t.label || "";
+    renderArc();
+  }
+
+  // ---------- the pulse loop ----------
+  function frame(now){
+    const t = tempos[active];
+    const period = 60000 / t.bpm;
+
+    if(running){
+      const elapsed = now - startTime;
+      const beat = Math.floor(elapsed / period);
+      if(beat !== lastBeat){ lastBeat = beat; playClick(); }
+      const phase = (elapsed % period) / period;       // 0 at the beat, →1 before next
+      const intensity = Math.pow(1 - phase, 2.2);        // snap on the beat, decay after
+      const amp = reduceMotion ? 0 : 0.22;
+      ring.style.transform = `scale(${1 + amp*intensity})`;
+      ring.style.opacity = (0.2 + 0.8*intensity).toFixed(3);
+      ring.style.boxShadow = `0 0 ${ (10 + 34*intensity).toFixed(0) }px rgba(231,154,43,${(0.15+0.5*intensity).toFixed(3)})`;
+    }else{
+      // armed: quiet resting ring
+      ring.style.transform = "scale(1)";
+      ring.style.opacity = "0.28";
+      ring.style.boxShadow = "none";
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- interaction ----------
+  function startOrAdvance(){
+    ensureAudio();
+    if(!running){
+      running = true;
+      requestWake();
+    }else{
+      active = (active + 1) % tempos.length;   // advance, wrapping to the first
+    }
+    startTime = performance.now();             // the tap lands the beat
+    lastBeat = -1;
+    renderActive();
+    hint.classList.add("hide");
+  }
+
+  stage.addEventListener("click", startOrAdvance);
+  stage.addEventListener("keydown", e=>{
+    if(e.code==="Space"||e.code==="Enter"){ e.preventDefault(); startOrAdvance(); }
+  });
+
+  // click toggle
+  function setClick(on){
+    clickOn = on;
+    clickSwitch.setAttribute("aria-checked", on ? "true":"false");
+    if(on) ensureAudio();
+  }
+  clickSwitch.addEventListener("click", ()=> setClick(!clickOn));
+  clickSwitch.addEventListener("keydown", e=>{
+    if(e.code==="Space"||e.code==="Enter"){ e.preventDefault(); setClick(!clickOn); }
+  });
+
+  // ---------- edit mode ----------
+  function renderEdit(){
+    editList.innerHTML = "";
+    tempos.forEach((t,i)=>{
+      const row = document.createElement("div");
+      row.className = "erow";
+      row.innerHTML = `
+        <div class="step">
+          <button class="mini" data-act="inc" data-i="${i}" aria-label="Increase BPM">▲</button>
+          <button class="mini" data-act="dec" data-i="${i}" aria-label="Decrease BPM">▼</button>
+        </div>
+        <input class="e-bpm" type="number" min="20" max="300" value="${t.bpm}" data-act="bpm" data-i="${i}" inputmode="numeric" aria-label="BPM">
+        <input class="e-label" type="text" value="${t.label.replace(/"/g,'&quot;')}" data-act="label" data-i="${i}" placeholder="section name" aria-label="Section name">
+        <div class="ord">
+          <button class="mini" data-act="up" data-i="${i}" aria-label="Move up">↑</button>
+          <button class="mini" data-act="down" data-i="${i}" aria-label="Move down">↓</button>
+        </div>
+        <button class="rm" data-act="remove" data-i="${i}" aria-label="Remove" ${tempos.length<=1?"disabled":""}>✕</button>`;
+      editList.appendChild(row);
+    });
+    $("addBtn").disabled = tempos.length >= MAX;
+  }
+
+  editList.addEventListener("click", e=>{
+    const b = e.target.closest("[data-act]"); if(!b) return;
+    const i = +b.dataset.i, act = b.dataset.act;
+    if(act==="inc") tempos[i].bpm = Math.min(300, tempos[i].bpm+1);
+    else if(act==="dec") tempos[i].bpm = Math.max(20, tempos[i].bpm-1);
+    else if(act==="up" && i>0) [tempos[i-1],tempos[i]] = [tempos[i],tempos[i-1]];
+    else if(act==="down" && i<tempos.length-1) [tempos[i+1],tempos[i]] = [tempos[i],tempos[i+1]];
+    else if(act==="remove" && tempos.length>1) tempos.splice(i,1);
+    else return;
+    renderEdit();
+  });
+  editList.addEventListener("input", e=>{
+    const el = e.target, i = +el.dataset.i, act = el.dataset.act;
+    if(act==="bpm"){ const v = parseInt(el.value,10); if(!isNaN(v)) tempos[i].bpm = Math.max(20, Math.min(300, v)); }
+    else if(act==="label") tempos[i].label = el.value;
+  });
+  $("addBtn").addEventListener("click", ()=>{
+    if(tempos.length<MAX){ tempos.push({bpm:120, label:"New section"}); renderEdit(); }
+  });
+
+  function openEdit(){
+    renderEdit();
+    stage.style.display = "none";
+    editEl.style.display = "flex";
+    $("editBtn").textContent = "Cancel";
+  }
+  function closeEdit(){
+    // normalize bpm fields, re-arm at the first tempo (stage-ready)
+    tempos.forEach(t=>{ if(!t.bpm||t.bpm<20) t.bpm=20; });
+    editEl.style.display = "none";
+    stage.style.display = "flex";
+    $("editBtn").textContent = "Edit";
+    active = 0; running = false; lastBeat = -1;
+    hint.classList.remove("hide");
+    hint.textContent = "Tap anywhere to begin";
+    renderActive();
+  }
+  $("editBtn").addEventListener("click", ()=> editEl.style.display==="flex" ? closeEdit() : openEdit());
+  $("doneBtn").addEventListener("click", closeEdit);
+
+  renderActive();
+})();
+</script>
+</body>
+</html>
