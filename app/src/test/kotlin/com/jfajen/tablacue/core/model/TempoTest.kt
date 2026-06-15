@@ -35,24 +35,24 @@ class TempoTest {
         assertEquals(300, tempo.bpm)
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `Tempo with blank label throws exception`() {
-        Tempo(120, "")
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `Tempo with whitespace-only label throws exception`() {
-        Tempo(120, "   ")
+    @Test
+    fun `Tempo with empty label is valid`() {
+        val tempo = Tempo(120, "")
+        assertEquals("", tempo.label)
     }
 
     @Test
-    fun `DEFAULT_LABELS contains expected values`() {
-        assertTrue(Tempo.DEFAULT_LABELS.contains("Intro"))
-        assertTrue(Tempo.DEFAULT_LABELS.contains("Build"))
-        assertTrue(Tempo.DEFAULT_LABELS.contains("Peak"))
-        assertTrue(Tempo.DEFAULT_LABELS.contains("Climax"))
-        assertTrue(Tempo.DEFAULT_LABELS.contains("Resolution"))
-        assertTrue(Tempo.DEFAULT_LABELS.contains("Outro"))
-        assertEquals(6, Tempo.DEFAULT_LABELS.size)
+    fun `Tempo with default label parameter is valid`() {
+        val tempo = Tempo(120)
+        assertEquals("", tempo.label)
+    }
+
+    @Test
+    fun `DEFAULT_LABELS contains tabla-specific values`() {
+        assertTrue(Tempo.DEFAULT_LABELS.contains("Peshkar"))
+        assertTrue(Tempo.DEFAULT_LABELS.contains("Kaida"))
+        assertTrue(Tempo.DEFAULT_LABELS.contains("Rela"))
+        assertTrue(Tempo.DEFAULT_LABELS.contains("Gat"))
+        assertEquals(4, Tempo.DEFAULT_LABELS.size)
     }
 }

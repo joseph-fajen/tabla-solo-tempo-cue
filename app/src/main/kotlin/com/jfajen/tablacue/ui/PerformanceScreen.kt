@@ -7,7 +7,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +22,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.toMutableStateList
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import com.jfajen.tablacue.core.model.Tempo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,7 +31,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jfajen.tablacue.core.model.Solo
 import com.jfajen.tablacue.ui.components.ArcStrip
 import com.jfajen.tablacue.ui.components.Drumhead
 import com.jfajen.tablacue.ui.components.SamIndicator
@@ -46,10 +44,13 @@ import com.jfajen.tablacue.ui.theme.SkinDim
  *
  * Armed-and-silent until first tap, then pulses in sync with BPM.
  * Wraps around to the first tempo after the last.
+ *
+ * State is lifted to parent for sharing with EditScreen.
  */
 @Composable
 fun PerformanceScreen(
-    solo: Solo,
+    tempos: SnapshotStateList<Tempo>,
+    onEditClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var activeIndex by remember { mutableIntStateOf(0) }
@@ -57,13 +58,14 @@ fun PerformanceScreen(
     var showHint by remember { mutableStateOf(true) }
     var beatStartTimeMs by remember { mutableLongStateOf(0L) }
 
-    // Mutable tempos for live adjustment
-    val tempos = remember { solo.tempos.toMutableStateList() }
-
     // Tala cycle state
     val cyclePresets = listOf(16, 7, 10, 12, 6, 14)
     var cycleLength by remember { mutableIntStateOf(16) }  // Default: Teental
     var samTriggerTimeMs by remember { mutableLongStateOf(0L) }
+
+    // Guard against index out of bounds if tempos were deleted
+    val safeIndex = activeIndex.coerceIn(0, tempos.lastIndex.coerceAtLeast(0))
+    if (safeIndex != activeIndex) activeIndex = safeIndex
 
     val currentTempo = tempos[activeIndex]
 
@@ -117,7 +119,7 @@ fun PerformanceScreen(
     ) {
         // Top bar
         TopBar(
-            onEditClick = { /* TODO: Phase 3 */ },
+            onEditClick = onEditClick,
             onResetClick = { onReset() },
             showReset = isRunning,
             cycleLength = cycleLength,

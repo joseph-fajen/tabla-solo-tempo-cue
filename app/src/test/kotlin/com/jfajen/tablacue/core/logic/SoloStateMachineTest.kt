@@ -5,76 +5,57 @@ import com.jfajen.tablacue.core.model.Tempo
 import org.junit.Assert.*
 import org.junit.Test
 
+/**
+ * Tests for solo state management logic.
+ *
+ * Note: The state machine logic was moved into Compose UI (PerformanceScreen).
+ * These tests verify model-level behavior only.
+ */
 class SoloStateMachineTest {
 
-    private val testSolo = Solo(
-        id = "test-id",
-        name = "Test Solo",
-        tempos = listOf(
-            Tempo(120, "Intro"),
-            Tempo(140, "Build"),
-            Tempo(160, "Peak")
+    @Test
+    fun `Solo with multiple tempos is valid`() {
+        val solo = Solo(
+            tempos = listOf(
+                Tempo(120, "Intro"),
+                Tempo(140, "Build"),
+                Tempo(160, "Peak")
+            )
         )
-    )
 
-    @Test
-    fun `arm() creates armed state at index 0`() {
-        val state = arm(testSolo)
-
-        assertFalse(state.isRunning)
-        assertEquals(0, state.currentIndex)
-        assertEquals(testSolo, state.solo)
-        assertEquals(120, state.currentTempo.bpm)
+        assertEquals(3, solo.tempos.size)
+        assertEquals(120, solo.tempos[0].bpm)
+        assertEquals(140, solo.tempos[1].bpm)
+        assertEquals(160, solo.tempos[2].bpm)
     }
 
     @Test
-    fun `tap() on armed state starts running at same index`() {
-        val armed = arm(testSolo)
-        val running = armed.tap()
+    fun `Tempo labels are preserved`() {
+        val solo = Solo(
+            tempos = listOf(
+                Tempo(120, "Intro"),
+                Tempo(140, "Build"),
+                Tempo(160, "Peak")
+            )
+        )
 
-        assertTrue(running.isRunning)
-        assertEquals(0, running.currentIndex)
-        assertEquals(120, running.currentTempo.bpm)
+        assertEquals("Intro", solo.tempos[0].label)
+        assertEquals("Build", solo.tempos[1].label)
+        assertEquals("Peak", solo.tempos[2].label)
     }
 
     @Test
-    fun `tap() on running state advances to next tempo`() {
-        val armed = arm(testSolo)
-        val running = armed.tap()
-        val advanced = running.tap()
-
-        assertTrue(advanced.isRunning)
-        assertEquals(1, advanced.currentIndex)
-        assertEquals(140, advanced.currentTempo.bpm)
+    fun `Tempo with empty label is valid`() {
+        val tempo = Tempo(120, "")
+        assertEquals("", tempo.label)
     }
 
     @Test
-    fun `tap() wraps around at end of tempos`() {
-        val armed = arm(testSolo)
-        val running = armed.tap()
-        val second = running.tap()
-        val third = second.tap()
-        val wrapped = third.tap()
+    fun `Tempo copy preserves data`() {
+        val original = Tempo(120, "Test")
+        val modified = original.copy(bpm = 140)
 
-        assertTrue(wrapped.isRunning)
-        assertEquals(0, wrapped.currentIndex)
-        assertEquals(120, wrapped.currentTempo.bpm)
-    }
-
-    @Test
-    fun `stop() resets to armed state`() {
-        val armed = arm(testSolo)
-        val running = armed.tap().tap().tap() // Advance a few times
-        val stopped = running.stop()
-
-        assertFalse(stopped.isRunning)
-        assertEquals(0, stopped.currentIndex)
-        assertEquals(120, stopped.currentTempo.bpm)
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `arm() throws when solo has no tempos`() {
-        val emptySolo = Solo(id = "empty", name = "Empty", tempos = emptyList())
-        arm(emptySolo)
+        assertEquals(140, modified.bpm)
+        assertEquals("Test", modified.label)
     }
 }
