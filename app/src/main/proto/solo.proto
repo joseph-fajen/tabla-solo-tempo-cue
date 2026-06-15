@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package com.jfajen.tablacue;
+
+option java_package = "com.jfajen.tablacue";
+option java_multiple_files = true;
+
+// Proto representation of a Tempo
+message TempoProto {
+  int32 bpm = 1;
+  string label = 2;
+}
+
+// Proto representation of a Solo
+message SoloProto {
+  string id = 1;
+  string name = 2;
+  repeated TempoProto tempos = 3;
+}
+
+// App-wide state stored in DataStore
+message AppStateProto {
+  repeated SoloProto solos = 1;
+}
