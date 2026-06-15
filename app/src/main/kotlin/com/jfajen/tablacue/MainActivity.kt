@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import com.jfajen.tablacue.core.model.Tempo
+import com.jfajen.tablacue.storage.SoloStorage
 import com.jfajen.tablacue.ui.EditScreen
 import com.jfajen.tablacue.ui.PerformanceScreen
 
@@ -21,6 +22,7 @@ import com.jfajen.tablacue.ui.PerformanceScreen
  *
  * Manages mode switching between Performance and Edit screens.
  * Tempos state is lifted here to be shared between both screens.
+ * Persistence: loads from storage on launch, saves when exiting edit mode.
  */
 class MainActivity : ComponentActivity() {
 
@@ -29,14 +31,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            // Lifted state: tempos list shared between screens
+            // Lifted state: tempos loaded from storage (or defaults on first launch)
             val tempos = remember {
-                listOf(
-                    Tempo(bpm = 70, label = "Peshkar"),
-                    Tempo(bpm = 85, label = "Kaida"),
-                    Tempo(bpm = 110, label = "Rela"),
-                    Tempo(bpm = 170, label = "Tihai")
-                ).toMutableStateList()
+                SoloStorage.load(this@MainActivity).toMutableStateList()
             }
 
             // Mode: false = performance, true = edit
@@ -45,13 +42,18 @@ class MainActivity : ComponentActivity() {
             if (isEditMode) {
                 EditScreen(
                     tempos = tempos,
-                    onDone = { isEditMode = false },
+                    onDone = {
+                        // Save tempos when exiting edit mode
+                        SoloStorage.save(this@MainActivity, tempos.toList())
+                        isEditMode = false
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
                 PerformanceScreen(
                     tempos = tempos,
                     onEditClick = { isEditMode = true },
+                    onTempoChanged = { SoloStorage.save(this@MainActivity, tempos.toList()) },
                     modifier = Modifier.fillMaxSize()
                 )
             }

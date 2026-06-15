@@ -51,6 +51,7 @@ import com.jfajen.tablacue.ui.theme.SkinDim
 fun PerformanceScreen(
     tempos: SnapshotStateList<Tempo>,
     onEditClick: () -> Unit,
+    onTempoChanged: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var activeIndex by remember { mutableIntStateOf(0) }
@@ -93,6 +94,7 @@ fun PerformanceScreen(
         val current = tempos[activeIndex]
         if (current.bpm > Tempo.BPM_RANGE.first) {
             tempos[activeIndex] = current.copy(bpm = current.bpm - 1)
+            onTempoChanged()
         }
     }
 
@@ -100,6 +102,7 @@ fun PerformanceScreen(
         val current = tempos[activeIndex]
         if (current.bpm < Tempo.BPM_RANGE.last) {
             tempos[activeIndex] = current.copy(bpm = current.bpm + 1)
+            onTempoChanged()
         }
     }
 
