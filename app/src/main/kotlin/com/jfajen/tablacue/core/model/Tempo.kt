@@ -8,11 +8,10 @@ package com.jfajen.tablacue.core.model
  */
 data class Tempo(
     val bpm: Int,
-    val label: String
+    val label: String = ""
 ) {
     init {
         require(bpm in BPM_RANGE) { "BPM must be between ${BPM_RANGE.first} and ${BPM_RANGE.last}" }
-        require(label.isNotBlank()) { "Label cannot be blank" }
     }
 
     companion object {

@@ -5,12 +5,14 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
 private val DarkColorScheme = darkColorScheme(
-    primary = PrimaryDark,
-    onPrimary = OnPrimary,
-    surface = SurfaceDark,
-    onSurface = OnSurface,
-    secondary = Accent,
-    onSecondary = OnPrimary
+    primary = Saffron,
+    onPrimary = Background,
+    surface = BackgroundRaised,
+    onSurface = Skin,
+    secondary = Oxblood,
+    onSecondary = Skin,
+    background = Background,
+    onBackground = Skin
 )
 
 /**

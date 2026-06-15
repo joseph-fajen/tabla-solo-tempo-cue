@@ -1,7 +1,5 @@
 package com.jfajen.tablacue.core.model
 
-import java.util.UUID
-
 /**
  * Represents a complete tabla solo with its tempo sequence.
  *
@@ -10,12 +8,10 @@ import java.util.UUID
  * @property tempos Ordered list of tempos (max 6)
  */
 data class Solo(
-    val id: String = UUID.randomUUID().toString(),
-    val name: String,
     val tempos: List<Tempo>
 ) {
     init {
-        require(name.isNotBlank()) { "Solo name cannot be blank" }
+        require(tempos.isNotEmpty()) { "Solo must have at least one tempo" }
         require(tempos.size <= MAX_TEMPOS) { "Solo cannot have more than $MAX_TEMPOS tempos" }
     }
 

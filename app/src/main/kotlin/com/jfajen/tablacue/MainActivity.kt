@@ -3,54 +3,38 @@ package com.jfajen.tablacue
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import androidx.navigation.compose.rememberNavController
-import com.jfajen.tablacue.audio.ClickPlayer
-import com.jfajen.tablacue.data.DataStoreSoloRepository
-import com.jfajen.tablacue.ui.navigation.NavGraph
-import com.jfajen.tablacue.ui.theme.TablaCueTheme
-import com.jfajen.tablacue.ui.viewmodel.SoloViewModel
+import com.jfajen.tablacue.core.model.Solo
+import com.jfajen.tablacue.core.model.Tempo
+import com.jfajen.tablacue.ui.PerformanceScreen
 
 /**
  * Main activity for Tabla Cue app.
+ * Simple single-activity architecture with no ViewModel or navigation.
  */
 class MainActivity : ComponentActivity() {
 
-    private lateinit var viewModel: SoloViewModel
-    private lateinit var clickPlayer: ClickPlayer
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
-        // Initialize repository and view model
-        val repository = DataStoreSoloRepository(applicationContext)
-        viewModel = SoloViewModel(repository)
-
-        // Initialize click player
-        clickPlayer = ClickPlayer()
+        // Hardcoded default solo (same as HTML prototype)
+        val defaultSolo = Solo(
+            tempos = listOf(
+                Tempo(bpm = 70, label = "Peshkar"),
+                Tempo(bpm = 85, label = "Kaida"),
+                Tempo(bpm = 110, label = "Rela"),
+                Tempo(bpm = 170, label = "Tihai")
+            )
+        )
 
         setContent {
-            TablaCueTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    val navController = rememberNavController()
-                    NavGraph(
-                        navController = navController,
-                        viewModel = viewModel,
-                        clickPlayer = clickPlayer
-                    )
-                }
-            }
+            PerformanceScreen(
+                solo = defaultSolo,
+                modifier = Modifier.fillMaxSize()
+            )
         }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        clickPlayer.release()
     }
 }
